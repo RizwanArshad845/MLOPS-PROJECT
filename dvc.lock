@@ -363,8 +363,8 @@ stages:
       size: 710
     - path: src/evaluate/evaluate.py
       hash: md5
-      md5: 003e53e1fdfb901377f05029d23b7137
-      size: 2740
+      md5: 9ad7cba7c8cba3c08aba8a77f9829a3b
+      size: 2666
     params:
       params.yaml:
         registry:

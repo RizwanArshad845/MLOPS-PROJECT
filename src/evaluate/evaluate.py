@@ -9,6 +9,7 @@ from src.utils.common import REPORTS, get_logger, load_params, setup_mlflow, wri
 
 log = get_logger("evaluate")
 MODELS = ["persistence", "ridge", "xgboost", "lightgbm", "patchtst"]
+METRIC_KEYS = ("mae", "rmse", "smape", "category_acc")
 
 
 def register(run_id: str, p: dict, mlflow, summary: dict) -> dict:
@@ -29,21 +30,18 @@ def register(run_id: str, p: dict, mlflow, summary: dict) -> dict:
 
 def main() -> None:
     p = load_params()
+    horizons = p["features"]["horizons"]
     reports = {m: json.loads((REPORTS / "metrics" / f"{m}.json").read_text(encoding="utf-8")) for m in MODELS}
-    rows = []
-    for m, r in reports.items():
-        for h in p["features"]["horizons"]:
-            rows.append({"model": m, "horizon_h": h,
-                         **{k: r[f"test_h{h}_{k}"] for k in ("mae", "rmse", "smape", "category_acc")}})
+    rows = [{"model": m, "horizon_h": h, **{k: r[f"test_h{h}_{k}"] for k in METRIC_KEYS}}
+            for m, r in reports.items() for h in horizons]
     table = pd.DataFrame(rows).sort_values(["horizon_h", "mae"])
     print(table.to_string(index=False))
     table.to_csv(REPORTS / "comparison.csv", index=False)
 
-    h_main = max(p["features"]["horizons"])
-    best = table[table.horizon_h == h_main].iloc[0]["model"]
+    best = table[table.horizon_h == max(horizons)].iloc[0]["model"]
     beats_persistence = all(
         reports["patchtst"][f"test_h{h}_mae"] < reports["persistence"][f"test_h{h}_mae"]
-        for h in p["features"]["horizons"])
+        for h in horizons)
     summary = {"best_model_h48_mae": best, "patchtst_beats_persistence": beats_persistence}
 
     mlflow = setup_mlflow()
@@ -51,7 +49,7 @@ def main() -> None:
 
     # flat metrics file for `dvc metrics show`
     flat = {f"{m}_h{h}_{k}": round(reports[m][f"test_h{h}_{k}"], 4)
-            for m in MODELS for h in p["features"]["horizons"] for k in ("mae", "rmse")}
+            for m in MODELS for h in horizons for k in ("mae", "rmse")}
     write_json(REPORTS / "metrics.json", {**flat, **summary, "registered_version": registered["version"]})
 
 

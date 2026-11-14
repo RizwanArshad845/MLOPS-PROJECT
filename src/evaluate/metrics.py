@@ -20,11 +20,14 @@ def feature_cols(df: pd.DataFrame) -> list[str]:
 def regression_metrics(y_true, y_pred) -> dict:
     y_true, y_pred = np.asarray(y_true, float), np.asarray(y_pred, float)
     err = y_pred - y_true
+    abs_err = np.abs(err)
     denom = (np.abs(y_true) + np.abs(y_pred)) / 2
+    # sMAPE term is 0 where both actual and forecast are 0
+    smape_terms = np.divide(abs_err, denom, out=np.zeros_like(denom), where=denom != 0)
     return {
-        "mae": float(np.mean(np.abs(err))),
+        "mae": float(np.mean(abs_err)),
         "rmse": float(np.sqrt(np.mean(err ** 2))),
-        "smape": float(np.mean(np.where(denom == 0, 0, np.abs(err) / np.where(denom == 0, 1, denom))) * 100),
+        "smape": float(np.mean(smape_terms) * 100),
         "category_acc": float(np.mean(aqi_category(y_true) == aqi_category(y_pred))),
     }
 

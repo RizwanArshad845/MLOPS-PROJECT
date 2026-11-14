@@ -31,6 +31,8 @@ Metrics: MAE, RMSE, sMAPE and AQI-category accuracy per horizon. Every run logs 
 
 ## Setup
 
+Requires Python 3.10+ (tested on 3.13). In PowerShell, activate the venv with `.venv\Scripts\Activate.ps1`.
+
 ```bash
 git clone https://github.com/RizwanArshad845/MLOPS-PROJECT.git && cd MLOPS-PROJECT
 python -m venv .venv && .venv\Scripts\activate      # Windows (source .venv/bin/activate on Linux/macOS)

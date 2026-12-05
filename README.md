@@ -6,6 +6,10 @@ Milestone 1 is a fully reproducible core ML pipeline: ingestion → validation �
 - **GitHub:** https://github.com/RizwanArshad845/MLOPS-PROJECT
 - **DagsHub (DVC remote):** https://dagshub.com/RizwanArshad845/ML_PRO
 - **MLflow tracking server:** https://dagshub.com/RizwanArshad845/ML_PRO.mlflow
+- **Live API (Hugging Face Spaces):** `https://<hf-user>-smogcast-api.hf.space/docs`
+- **Live dashboard:** `https://<hf-user>-smogcast-ui.hf.space`
+
+Phase 2 productionizes the pipeline: FastAPI inference server, Streamlit UI, Docker/docker-compose, GitHub Actions CI/CD to GHCR + Hugging Face Spaces, Prometheus/Grafana monitoring, and Evidently drift detection with an automatic retraining trigger. See [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md) and the architecture diagram in [docs/architecture.png](docs/architecture.png).
 
 ## Pipeline
 
@@ -63,13 +67,32 @@ dvc metrics show    # model comparison
 
 All configuration (dates, splits, features, hyperparameters, registry stage) lives in `params.yaml`. Change a value and run `dvc repro`; only the affected stages re-run.
 
+To experiment, change a value in `params.yaml` (for example `patchtst.epochs: 30`, or add a lag of 168), run `dvc repro`, check `dvc params diff` and `dvc metrics show`, then compare the runs in the DagsHub MLflow UI.
+
+### Data validation checks (`src/validate/validate.py`)
+
+| Check | Fails when |
+|---|---|
+| `schema_and_ranges` | Wrong data types, duplicate timestamps, values outside the ranges in `params.yaml` (e.g. humidity above 100) |
+| `null_fraction` | Any column has more than 10% missing values (`pm25_openaq` is exempt: it is the optional source) |
+| `hourly_continuity` | Timestamps out of order, or more than 10% of hours missing |
+| `stuck_sensor` | The same OpenAQ reading repeats for more than 24 hours (`_longest_constant_run` finds the longest run) |
+
 ## Folder structure
 
 ```
 ├── data/                 # DVC-managed (git-ignored): raw/ and processed/
 ├── models/               # DVC-managed trained models
 ├── reports/              # validation.json, metrics/*.json, metrics.json, comparison.csv
+├── .github/workflows/    # ci.yml (lint/test/build/push/deploy), drift-retrain.yml
+├── monitoring/           # prometheus.yml, alert_rules.yml, grafana provisioning + dashboard
+├── ui/                   # Streamlit app + Dockerfile
+├── tests/                # pytest suite
+├── scripts/              # deploy_hf.py, load_test.py, build_grafana_dashboard.py
+├── Dockerfile, docker-compose.yml
 ├── src/
+│   ├── serving/          # api.py (FastAPI), model_loader.py, live.py (Open-Meteo window)
+│   ├── monitoring/       # drift.py (PSI), drift_report.py (Evidently + retrain trigger), roll_params.py
 │   ├── ingest/           # aqi.py (OpenAQ + Open-Meteo AQ), weather.py, http.py (retrying client)
 │   ├── validate/         # validate.py (pandera checks)
 │   ├── features/         # build_features.py
@@ -88,6 +111,63 @@ All configuration (dates, splits, features, hyperparameters, registry stage) liv
 import mlflow
 model = mlflow.pyfunc.load_model("models:/smogcast-patchtst/Staging")
 forecast = model.predict(last_168_hours_df)   # -> 48 hourly AQI forecasts
+```
+
+## Phase 2 — serving, monitoring, CI/CD
+
+### Run the whole stack (one command)
+
+```bash
+dvc pull models/patchtst          # trained model from DagsHub
+docker compose up --build -d
+```
+
+| Service | URL | What |
+|---|---|---|
+| API | http://localhost:8000/docs | FastAPI + PatchTST |
+| UI | http://localhost:8501 | Streamlit dashboard |
+| Prometheus | http://localhost:9090 | scrapes `/metrics` every 5 s, alert rules in `monitoring/prometheus/alert_rules.yml` |
+| Grafana | http://localhost:3000 | provisioned dashboard *SmogCast — Service & Model Health* (anonymous view, admin/admin) |
+
+`python scripts/load_test.py --n 60` generates traffic so the dashboards fill up.
+
+### API
+
+| Endpoint | Description |
+|---|---|
+| `GET /health` | status, model source/version (503 if the model failed to load) |
+| `POST /predict` | body `{"history": [168+ hourly rows of aqi, temperature_2m, relative_humidity_2m, wind_speed_10m, surface_pressure, precipitation, wind_u, wind_v]}` → 48 hourly AQI forecasts with EPA categories |
+| `GET /predict/live` | builds the latest 168-hour window from Open-Meteo (same `series_from_frames` transform as training) and forecasts the next 48 h |
+| `GET /drift` | PSI per input channel of the last request vs training data for the same month |
+| `GET /metrics` | Prometheus metrics |
+
+```bash
+curl -s localhost:8000/predict/live | jq '.aqi_24h, .aqi_48h'
+```
+`docs/sample_window.csv` is a ready-made 168-hour window for `/predict` (and the UI's upload tab).
+
+The model is loaded from `models/patchtst` (DVC) by default; `MODEL_SOURCE=registry` loads `models:/smogcast-patchtst/Staging` from the DagsHub MLflow registry instead.
+
+### Monitoring, drift and retraining
+
+- **Service health:** request rate, latency percentiles, status codes and errors (`prometheus-fastapi-instrumentator`).
+- **Model health:** forecast AQI distribution, latest 1/24/48 h forecasts, inference time, failures by reason.
+- **Data drift (online):** every request's window is scored with PSI against month-matched training data (`reports/reference_stats.json`, DVC stage `reference_stats`) → `smogcast_input_drift_psi`, `smogcast_drift_detected`.
+- **Data drift (batch):** `python -m src.monitoring.drift_report --source live|logs` writes an Evidently report to `reports/drift/`. When ≥50% of the inputs drift it fires a GitHub `repository_dispatch` (`retrain`).
+- **Structured logs:** `logs/predictions.jsonl` (one line per forecast) and `logs/inputs.jsonl`.
+- **Retraining:** `.github/workflows/drift-retrain.yml` runs weekly (or on dispatch/manual): Evidently drift check → if drift, roll the data window forward (`src.monitoring.roll_params`), `dvc repro` (re-ingest → validate → train → evaluate → register a new MLflow version), `dvc push`, commit the lock file, re-run CI/CD to redeploy.
+
+### CI/CD (`.github/workflows/ci.yml`)
+
+On every push: **ruff lint → pytest** (API, features, drift; a stub model keeps CI light). On `main`: `dvc pull` the model → **build & push** `ghcr.io/rizwanarshad845/smogcast-api` and `smogcast-ui` (tagged `sha-<commit>`) → smoke-test the API container → **deploy**: each Hugging Face Space gets a one-line `FROM ghcr.io/...:sha-<commit>` Dockerfile, so the cloud runs exactly the image CI tested → wait until the live `/health` reports the new version.
+
+Repository secrets: `DAGSHUB_USERNAME`, `DAGSHUB_TOKEN`, `HF_TOKEN` (write), `HF_USERNAME`, optional `OPENAQ_API_KEY`. The GHCR packages must be public so Hugging Face can pull them.
+
+### Tests
+
+```bash
+pip install --requirement requirements-dev.txt
+ruff check . && pytest
 ```
 
 ## Team

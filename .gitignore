@@ -33,3 +33,9 @@ venv/
 .DS_Store
 Thumbs.db
 .claude/
+
+# Phase 2 runtime output
+/logs/
+/reports/drift/*.html
+*.zip
+.ruff_cache/

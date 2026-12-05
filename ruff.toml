@@ -1,0 +1,7 @@
+line-length = 120
+target-version = "py311"
+extend-exclude = [".dvc", "mlruns", "data", "models"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741", "B008", "B905"]

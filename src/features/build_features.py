@@ -13,10 +13,10 @@ from src.utils.common import PROCESSED, RAW, get_logger, load_params, pm25_to_aq
 log = get_logger("featurize")
 
 
-def build_series(p: dict) -> pd.DataFrame:
-    aqi = pd.read_csv(RAW / "aqi.csv", parse_dates=["timestamp"])[["timestamp", "pm25"]]
-    weather = pd.read_csv(RAW / "weather.csv", parse_dates=["timestamp"])
-    df = aqi.merge(weather, on="timestamp", how="outer").set_index("timestamp").sort_index()
+def series_from_frames(aqi: pd.DataFrame, weather: pd.DataFrame, p: dict) -> pd.DataFrame:
+    """Merge PM2.5 + weather frames (both with a `timestamp` column) into the continuous hourly
+    series used for training and live inference: interpolate short gaps, add AQI and wind vectors."""
+    df = aqi[["timestamp", "pm25"]].merge(weather, on="timestamp", how="outer").set_index("timestamp").sort_index()
     df = df.asfreq("h")
     gap = p["features"]["max_interp_gap_hours"]
     df = df.interpolate(method="time", limit=gap, limit_area="inside")
@@ -26,6 +26,12 @@ def build_series(p: dict) -> pd.DataFrame:
     df["wind_u"] = np.sin(rad)
     df["wind_v"] = np.cos(rad)
     return df
+
+
+def build_series(p: dict) -> pd.DataFrame:
+    aqi = pd.read_csv(RAW / "aqi.csv", parse_dates=["timestamp"])
+    weather = pd.read_csv(RAW / "weather.csv", parse_dates=["timestamp"])
+    return series_from_frames(aqi, weather, p)
 
 
 def build_tabular(series: pd.DataFrame, p: dict) -> pd.DataFrame:

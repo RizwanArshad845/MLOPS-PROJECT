@@ -128,3 +128,14 @@ stages:
     metrics:
       - reports/metrics.json:
           cache: false
+
+  reference_stats:
+    cmd: python -m src.monitoring.drift
+    deps:
+      - src/monitoring/drift.py
+      - data/processed/series.parquet
+    params:
+      - split.train_end
+    outs:
+      - reports/reference_stats.json:
+          cache: false

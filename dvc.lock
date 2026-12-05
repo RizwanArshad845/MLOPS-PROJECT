@@ -138,8 +138,8 @@ stages:
       size: 1182
     - path: src/features/build_features.py
       hash: md5
-      md5: 4614f60bb5e90c6efb0397164e4edf7c
-      size: 3043
+      md5: 093e5b35c577d6d106597b194a83307b
+      size: 3381
     - path: src/utils/common.py
       hash: md5
       md5: a21ec8845a7f43cfc73361016fe2c7b3
@@ -379,3 +379,22 @@ stages:
       hash: md5
       md5: ad3094ab991f79174627b46960ac6d24
       size: 753
+  reference_stats:
+    cmd: python -m src.monitoring.drift
+    deps:
+    - path: data/processed/series.parquet
+      hash: md5
+      md5: 399aa03e1bdb8f17df697432bed52538
+      size: 350842
+    - path: src/monitoring/drift.py
+      hash: md5
+      md5: 010ddb7a1142183bbc88c55230c45d1f
+      size: 3844
+    params:
+      params.yaml:
+        split.train_end: 2024-06-30 23:00
+    outs:
+    - path: reports/reference_stats.json
+      hash: md5
+      md5: 1fc1a98fa1f462a3ba529e9bbc5bc647
+      size: 47382

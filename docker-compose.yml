@@ -1,0 +1,62 @@
+# Full SmogCast stack: API + UI + Prometheus + Grafana
+#   docker compose up --build -d
+#   API http://localhost:8000/docs | UI http://localhost:8501
+#   Prometheus http://localhost:9090 | Grafana http://localhost:3000 (admin / admin)
+services:
+  api:
+    build: .
+    image: smogcast-api:local
+    container_name: smogcast-api
+    ports: ["8000:8000"]
+    environment:
+      MODEL_SOURCE: ${MODEL_SOURCE:-local}   # set to "registry" to load from the DagsHub MLflow registry
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-}
+      MLFLOW_TRACKING_USERNAME: ${MLFLOW_TRACKING_USERNAME:-}
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_TRACKING_PASSWORD:-}
+    volumes:
+      - ./logs:/app/logs                       # structured prediction logs (JSONL) for the drift report
+    restart: unless-stopped
+
+  ui:
+    build: ./ui
+    image: smogcast-ui:local
+    container_name: smogcast-ui
+    ports: ["8501:8501"]
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: smogcast-prometheus
+    ports: ["9090:9090"]
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+      - prometheus_data:/prometheus
+    depends_on: [api]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: smogcast-grafana
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/smogcast.json
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+volumes:
+  prometheus_data:
+  grafana_data:

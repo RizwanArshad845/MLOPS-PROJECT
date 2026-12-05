@@ -1,0 +1,25 @@
+{
+  "generated_at": "20261205T1406Z",
+  "source": "live",
+  "current_rows": 735,
+  "reference_rows": 1464,
+  "reference_months": [
+    11,
+    12
+  ],
+  "drift_share": 0.75,
+  "column_scores": {
+    "aqi": 1.0584786025138306,
+    "temperature_2m": 0.7482211297193972,
+    "relative_humidity_2m": 0.8850155454611665,
+    "wind_speed_10m": 0.9247141608228582,
+    "surface_pressure": 0.44480295890189964,
+    "precipitation": 0.058363224821520114,
+    "wind_u": 0.18852049889263361,
+    "wind_v": 0.06696980206218885
+  },
+  "threshold": 0.5,
+  "retrain_recommended": true,
+  "report": "drift_report_20261205T1406Z.html",
+  "retrain_triggered": false
+}

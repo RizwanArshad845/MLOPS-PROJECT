@@ -1,0 +1,86 @@
+name: Drift check & retrain
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"          # weekly drift check, Monday 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      force_retrain:
+        description: "Retrain even if no drift is detected"
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [retrain]             # fired by src/monitoring/drift_report.py
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  drift-check:
+    runs-on: ubuntu-latest
+    outputs:
+      drift: ${{ steps.drift.outputs.drift_detected }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Install
+        run: pip install --requirement requirements-dev.txt "dvc>=3.50" "evidently>=0.7"
+      - name: Pull reference data
+        env:
+          DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          dvc remote modify origin --local auth basic
+          dvc remote modify origin --local user "$DAGSHUB_USERNAME"
+          dvc remote modify origin --local password "$DAGSHUB_TOKEN"
+          dvc pull data/processed
+      - id: drift
+        name: Evidently drift report (last 30 days of live inputs vs training data)
+        run: python -m src.monitoring.drift_report --source live --days 30 --no-trigger
+      - uses: actions/upload-artifact@v4
+        with: {name: drift-report, path: reports/drift/}
+
+  retrain:
+    needs: drift-check
+    if: >-
+      needs.drift-check.outputs.drift == 'true' || github.event_name == 'repository_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && inputs.force_retrain)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MLFLOW_TRACKING_URI: https://dagshub.com/RizwanArshad845/ML_PRO.mlflow
+      MLFLOW_TRACKING_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
+      MLFLOW_TRACKING_PASSWORD: ${{ secrets.DAGSHUB_TOKEN }}
+      OPENAQ_API_KEY: ${{ secrets.OPENAQ_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11", cache: pip}
+      - name: Install pipeline deps (CPU torch)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --requirement requirements.txt
+      - name: Configure DVC remote
+        run: |
+          dvc remote modify origin --local auth basic
+          dvc remote modify origin --local user "${{ secrets.DAGSHUB_USERNAME }}"
+          dvc remote modify origin --local password "${{ secrets.DAGSHUB_TOKEN }}"
+          dvc pull || true
+      - name: Roll the training window forward to the latest available data
+        run: python -m src.monitoring.roll_params
+      - name: Re-run the DVC pipeline (ingest -> validate -> featurize -> train -> evaluate -> register)
+        run: dvc repro
+      - name: Push data + model versions to DagsHub
+        run: dvc push
+      - name: Commit params, lock file and metrics
+        run: |
+          git config user.name "smogcast-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add params.yaml dvc.lock reports/
+          git commit -m "Retrain: roll data window, new PatchTST version [drift-retrain]" || exit 0
+          git push
+      - name: Redeploy (CI/CD builds the new model into the image and updates the Space)
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: gh workflow run ci.yml --ref main

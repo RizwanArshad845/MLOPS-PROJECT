@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
 WORKDIR /app
 COPY requirements-ui.txt .
 RUN pip install -r requirements-ui.txt && useradd --create-home --uid 1000 app
-COPY app.py .
+COPY app.py sample_window.csv ./
 USER app
 EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \

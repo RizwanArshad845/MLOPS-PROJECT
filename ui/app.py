@@ -3,6 +3,7 @@
     API_URL=http://localhost:8000 streamlit run ui/app.py
 """
 import os
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -10,6 +11,7 @@ import requests
 import streamlit as st
 
 API_URL = os.getenv("API_URL", "http://localhost:8000").rstrip("/")
+SAMPLE = Path(__file__).with_name("sample_window.csv")  # 168 h of real Lahore data, 2-8 Dec 2024
 CHANNELS = ["aqi", "temperature_2m", "relative_humidity_2m", "wind_speed_10m", "surface_pressure",
             "precipitation", "wind_u", "wind_v"]
 BANDS = [(0, 50, "Good", "#00e400"), (50, 100, "Moderate", "#ffff00"), (100, 150, "USG", "#ff7e00"),
@@ -56,11 +58,11 @@ def show(res: dict) -> None:
     c2.metric("AQI in 48h", f"{res['aqi_48h']:.0f}", fc[47]["category_label"], delta_color="off")
     c3.metric("Peak (48h)", f"{max(p['aqi'] for p in fc):.0f}")
     c4.metric("Input drift", "⚠️ detected" if res["drift_detected"] else "✅ none")
-    st.plotly_chart(chart(res), use_container_width=True)
+    st.plotly_chart(chart(res), width="stretch")
     with st.expander("Drift (PSI per input channel vs. training data for the same month)"):
         st.bar_chart(pd.Series(res["drift_psi"], name="PSI"))
     with st.expander("Raw forecast"):
-        st.dataframe(pd.DataFrame(fc), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(fc), width="stretch", hide_index=True)
     st.caption(f"model: {res['model_source']} v{res['model_version']} · issued at {res.get('issued_at') or 'n/a'}")
 
 
@@ -83,8 +85,14 @@ with live_tab:
         with st.spinner("Fetching live data and forecasting…"):
             try:
                 r = requests.get(f"{API_URL}/predict/live", timeout=120)
-                r.raise_for_status()
-                st.session_state["live"] = r.json()
+                if r.ok:
+                    st.session_state["live"] = r.json()
+                else:
+                    detail = r.json().get("detail", r.text) if "json" in r.headers.get("content-type", "") else r.text
+                    st.error(f"Live forecast failed ({r.status_code}): {detail}")
+                    if "429" in str(detail):
+                        st.info("Open-Meteo's free API limits requests per IP, and shared cloud IPs often hit "
+                                "the daily quota. Use the sample window in the next tab, or try again later.")
             except requests.RequestException as e:
                 st.error(f"Forecast failed: {e}")
     if "live" in st.session_state:
@@ -93,8 +101,10 @@ with live_tab:
 with manual_tab:
     st.write(f"CSV with at least 168 hourly rows (oldest first) and columns: `{', '.join(CHANNELS)}`.")
     up = st.file_uploader("CSV file", type="csv")
-    if up is not None:
-        df = pd.read_csv(up)
+    use_sample = SAMPLE.exists() and st.checkbox("Use the bundled sample window (Lahore, 2-8 Dec 2024)",
+                                                  value=up is None)
+    if up is not None or use_sample:
+        df = pd.read_csv(up if up is not None else SAMPLE)
         missing = [c for c in CHANNELS if c not in df]
         if missing:
             st.error(f"missing columns: {missing}")

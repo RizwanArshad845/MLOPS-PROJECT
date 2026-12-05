@@ -6,8 +6,8 @@ Milestone 1 is a fully reproducible core ML pipeline: ingestion â†’ validation â
 - **GitHub:** https://github.com/RizwanArshad845/MLOPS-PROJECT
 - **DagsHub (DVC remote):** https://dagshub.com/RizwanArshad845/ML_PRO
 - **MLflow tracking server:** https://dagshub.com/RizwanArshad845/ML_PRO.mlflow
-- **Live API (Render):** `https://smogcast-api.onrender.com/docs` (free tier: sleeps after 15 min idle, first request takes ~50 s)
-- **Live dashboard:** `https://smogcast-ui.onrender.com`
+- **Live API (Render):** `https://smogcast-api-latest-1.onrender.com/docs` (free tier: sleeps after 15 min idle, first request takes ~50 s)
+- **Live dashboard:** `https://smogcast-ui-latest.onrender.com`
 
 Phase 2 productionizes the pipeline: FastAPI inference server, Streamlit UI, Docker/docker-compose, GitHub Actions CI/CD to GHCR + Render, Prometheus/Grafana monitoring, and Evidently drift detection with an automatic retraining trigger. See [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md) and the architecture diagram in [docs/architecture.png](docs/architecture.png).
 

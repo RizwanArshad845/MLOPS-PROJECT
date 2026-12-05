@@ -9,15 +9,24 @@ from __future__ import annotations
 import time
 
 import pandas as pd
+import requests
 
 from src.features.build_features import series_from_frames
 from src.ingest.aqi import OPENMETEO_AQ
-from src.ingest.http import get_json, session
 from src.models.patchtst_pyfunc import CHANNELS
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 CACHE_TTL_S = 600  # upstream data is hourly; don't hit Open-Meteo on every request
+LIVE_TIMEOUT_S = 15  # an API request must fail fast (502), not sit in the ingest retry/backoff loop
 _cache: dict = {}
+
+
+def _get(url: str, params: dict) -> dict:
+    """One quick attempt: unlike the ingest session (6 retries, 60 s timeouts) a request must not hang."""
+    r = requests.get(url, params=params, timeout=LIVE_TIMEOUT_S, headers={"User-Agent": "smogcast-mlops/1.0"})
+    if r.status_code != 200:
+        raise RuntimeError(f"Open-Meteo HTTP {r.status_code}: {r.text[:200]}")
+    return r.json()
 
 
 def _hourly_frame(js: dict, cols: list[str]) -> pd.DataFrame:
@@ -33,9 +42,8 @@ def fetch_frames(p: dict, past_days: int = 9) -> tuple[pd.DataFrame, pd.DataFram
     loc, weather_vars = p["location"], p["data"]["weather_vars"]
     common = {"latitude": loc["latitude"], "longitude": loc["longitude"], "past_days": past_days,
               "forecast_days": 1, "timezone": "UTC"}
-    s = session()
-    aq = _hourly_frame(get_json(s, OPENMETEO_AQ, {**common, "hourly": "pm2_5"}), ["pm2_5"])
-    wx = _hourly_frame(get_json(s, FORECAST_URL, {**common, "hourly": ",".join(weather_vars)}), weather_vars)
+    aq = _hourly_frame(_get(OPENMETEO_AQ, {**common, "hourly": "pm2_5"}), ["pm2_5"])
+    wx = _hourly_frame(_get(FORECAST_URL, {**common, "hourly": ",".join(weather_vars)}), weather_vars)
     return aq.rename(columns={"pm2_5": "pm25"}), wx
 
 

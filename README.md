@@ -9,7 +9,7 @@ Milestone 1 is a fully reproducible core ML pipeline: ingestion â†’ validation â
 - **Live API (Render):** `https://smogcast-api-latest-1.onrender.com/docs` (free tier: sleeps after 15 min idle, first request takes ~50 s)
 - **Live dashboard:** `https://smogcast-ui-latest.onrender.com`
 
-Phase 2 productionizes the pipeline: FastAPI inference server, Streamlit UI, Docker/docker-compose, GitHub Actions CI/CD to GHCR + Render, Prometheus/Grafana monitoring, and Evidently drift detection with an automatic retraining trigger. See [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md) and the architecture diagram in [docs/architecture.png](docs/architecture.png).
+Phase 2 productionizes the pipeline: FastAPI inference server, Streamlit UI, Docker/docker-compose, GitHub Actions CI/CD to GHCR + Render, Prometheus/Grafana monitoring, and Evidently drift detection with an automatic retraining trigger. Report: [docs/report/SmogCast_Phase2_Report.pdf](docs/report/SmogCast_Phase2_Report.pdf). See [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md) and the architecture diagram in [docs/architecture.png](docs/architecture.png).
 
 ## Pipeline
 

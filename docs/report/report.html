@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SmogCast – Phase 2 Report</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm 13mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Calibri, Arial, sans-serif; font-size: 9.6pt; line-height: 1.38; color: #1d1d1f; margin: 0; }
+  h1 { font-size: 19pt; margin: 0 0 2pt; letter-spacing: -0.2pt; }
+  h2 { font-size: 12pt; margin: 10pt 0 4pt; padding-bottom: 2pt; border-bottom: 1.5pt solid #b4232a; color: #7a1418; }
+  h3 { font-size: 10pt; margin: 7pt 0 2pt; }
+  p { margin: 0 0 5pt; }
+  ul { margin: 0 0 5pt; padding-left: 14pt; }
+  li { margin-bottom: 1.5pt; }
+  a { color: #0b57d0; text-decoration: none; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 8.4pt; background: #f2f2f4; padding: 0 2pt; border-radius: 2pt; }
+  .sub { color: #555; font-size: 10pt; margin-bottom: 6pt; }
+  .links { width: 100%; border-collapse: collapse; margin: 4pt 0 6pt; font-size: 9pt; }
+  .links td { padding: 2.5pt 5pt; border-bottom: 0.6pt solid #ddd; vertical-align: top; }
+  .links td:first-child { width: 31%; font-weight: 600; color: #333; }
+  table.res { border-collapse: collapse; font-size: 8.8pt; margin: 3pt 0 5pt; }
+  table.res th, table.res td { border: 0.6pt solid #ccc; padding: 2pt 6pt; text-align: right; }
+  table.res th { background: #f4f4f6; }
+  table.res td:first-child, table.res th:first-child { text-align: left; }
+  .main { font-weight: 700; background: #fff4f4; }
+  figure { margin: 4pt 0 6pt; text-align: center; page-break-inside: avoid; }
+  figure img { max-width: 100%; border: 0.6pt solid #ccc; }
+  figcaption { font-size: 8.2pt; color: #555; margin-top: 2pt; }
+  .two { display: flex; gap: 8pt; align-items: flex-start; }
+  .two > * { flex: 1; min-width: 0; }
+  pre { font-family: Consolas, monospace; font-size: 7.6pt; background: #1e1e1e; color: #e6e6e6; padding: 5pt 6pt; border-radius: 3pt; margin: 3pt 0 6pt; white-space: pre; overflow: hidden; }
+  .note { background: #f6f8fb; border-left: 2.5pt solid #0b57d0; padding: 4pt 7pt; margin: 4pt 0 6pt; font-size: 9pt; }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>SmogCast — Phase 2: Productionizing a Transformer AQI Forecaster</h1>
+<div class="sub">48-hour air-quality (US EPA AQI) forecasting for Lahore · MLOps course project, Phase 2 ·
+  <b>Rizwan Arshad (23L-0681)</b> &amp; <b>Rameel Naveed (23L-0683)</b></div>
+
+<table class="links">
+  <tr><td>GitHub repository</td><td><a href="https://github.com/RizwanArshad845/MLOPS-PROJECT">github.com/RizwanArshad845/MLOPS-PROJECT</a></td></tr>
+  <tr><td>DagsHub (DVC remote)</td><td><a href="https://dagshub.com/RizwanArshad845/ML_PRO">dagshub.com/RizwanArshad845/ML_PRO</a></td></tr>
+  <tr><td>MLflow tracking &amp; registry</td><td><a href="https://dagshub.com/RizwanArshad845/ML_PRO.mlflow">dagshub.com/RizwanArshad845/ML_PRO.mlflow</a> — model <code>smogcast-patchtst</code> (Staging)</td></tr>
+  <tr><td>Live API (Swagger)</td><td><a href="https://smogcast-api-latest-1.onrender.com/docs">smogcast-api-latest-1.onrender.com/docs</a> — <code>/health</code>, <code>/predict</code>, <code>/predict/live</code>, <code>/drift</code>, <code>/metrics</code></td></tr>
+  <tr><td>Live dashboard (Streamlit)</td><td><a href="https://smogcast-ui-latest.onrender.com">smogcast-ui-latest.onrender.com</a></td></tr>
+  <tr><td>Container images (GHCR)</td><td><code>ghcr.io/rizwanarshad845/smogcast-api</code>, <code>ghcr.io/rizwanarshad845/smogcast-ui</code> (tags <code>sha-&lt;commit&gt;</code>, <code>latest</code>)</td></tr>
+</table>
+<p style="font-size:8.6pt;color:#666">Render's free tier sleeps after 15 min idle; the first request after that takes ~50 s.</p>
+
+<h2>1. Overview</h2>
+<p>Phase 1 built a reproducible DVC pipeline (ingest → validate → featurize → train → evaluate → register) with data and
+models on DagsHub and experiments in MLflow. Phase 2 turns its main model — a multivariate <b>PatchTST transformer</b> —
+into a monitored service: a FastAPI inference server and a Streamlit dashboard in Docker, a one-command local stack with
+Prometheus and Grafana, a GitHub Actions pipeline that lints, tests, builds, publishes and deploys the images, and a
+drift → retraining loop. Everything shown below runs from the repository; the figure is the deployed architecture.</p>
+
+<figure>
+  <img src="../architecture.png" alt="SmogCast architecture">
+  <figcaption>Figure 1 — Architecture (drawn in draw.io; source <code>docs/architecture.drawio</code>). Solid arrows: requests / pipeline steps; dashed: artifacts and triggers.</figcaption>
+</figure>
+
+<h2>2. Model and data</h2>
+<p>Input: the last <b>168 hours</b> of 8 hourly channels — AQI (from PM2.5), temperature, humidity, wind speed, surface
+pressure, precipitation and wind direction as <i>u/v</i> components. Output: AQI for each of the next <b>48 hours</b>.
+Training data (2023–2024, OpenAQ + Open-Meteo) is versioned with DVC on DagsHub; train ends June 2024, validation is
+Jul–Sep 2024 and the test set is Oct–Dec 2024, Lahore's smog season. PatchTST (patch 16, stride 8) is the
+<b>main model</b> as required by the instructor; Ridge and gradient-boosting models are baselines.</p>
+<table class="res">
+  <tr><th>Test set (Oct–Dec 2024)</th><th>MAE @24 h</th><th>RMSE @24 h</th><th>MAE @48 h</th><th>RMSE @48 h</th><th>Category acc. @48 h</th></tr>
+  <tr><td>Persistence (repeat last value)</td><td>64.0</td><td>96.0</td><td>79.9</td><td>115.3</td><td>52.3 %</td></tr>
+  <tr><td>Ridge</td><td>64.7</td><td>85.8</td><td>77.0</td><td>99.8</td><td>55.4 %</td></tr>
+  <tr class="main"><td>PatchTST (served)</td><td>67.2</td><td>89.4</td><td>78.5</td><td>103.1</td><td>52.3 %</td></tr>
+  <tr><td>LightGBM / XGBoost</td><td>69.4 / 70.3</td><td>91.2 / 92.8</td><td>88.8 / 87.9</td><td>115.8 / 113.9</td><td>46.0 / 46.3 %</td></tr>
+</table>
+<p><b>Honest reading:</b> PatchTST is roughly on par with persistence and Ridge. It beats persistence at 48 h on MAE
+(78.5 vs 79.9) and clearly on RMSE (103 vs 115, i.e. fewer large misses) but not at 24 h. Smog-season AQI is dominated by
+day-to-day weather that the inputs only partly capture, and two years of hourly data is small for a transformer. The
+point of Phase 2 is the system around the model: a better model can be trained, registered and deployed through the same
+pipeline without touching the serving code.</p>
+
+<h2>3. Serving: REST API and UI</h2>
+<div class="two">
+<div style="flex:1.05">
+<ul>
+  <li><code>GET /health</code> — model loaded, version (the CI commit tag), uptime; 503 if the model failed to load.</li>
+  <li><code>POST /predict</code> — manual mode: 168–1440 hourly rows. Pydantic validates every field (types, physical
+    ranges, no NaN/∞); invalid input → <b>422</b>. Returns 48 forecasts with EPA category labels.</li>
+  <li><code>GET /predict/live</code> — builds the latest 168 h window from Open-Meteo with the <b>same
+    <code>series_from_frames</code> transform used in training</b> (no train/serve skew) and forecasts from now.</li>
+  <li><code>GET /drift</code>, <code>GET /metrics</code> — per-channel PSI and Prometheus metrics.</li>
+  <li>Every request is logged as JSON lines (<code>logs/predictions.jsonl</code>, <code>logs/inputs.jsonl</code>), which
+    feed the offline drift report.</li>
+</ul>
+<p>The model is the DVC-tracked PatchTST copied into the image at build time (<code>MODEL_SOURCE=local</code>);
+<code>MODEL_SOURCE=registry</code> loads <code>models:/smogcast-patchtst/Staging</code> from MLflow instead.</p>
+<figure><img src="../screenshots/swagger_render.jpg" alt="Swagger UI"><figcaption>Figure 2 — Live API on Render (Swagger UI).</figcaption></figure>
+</div>
+<figure style="flex:0.95">
+  <img src="../screenshots/ui_live_forecast_render.jpg" alt="Streamlit dashboard">
+  <figcaption>Figure 3 — Streamlit dashboard on Render: live forecast, AQI bands, observed last 48 h, drift flag and the input-data source (here the hourly snapshot, §5).</figcaption>
+</figure>
+</div>
+
+<h2>4. Containers and CI/CD</h2>
+<p><b>Docker:</b> <code>python:3.11-slim</code>, CPU-only PyTorch (keeps the image small), non-root user (uid 1000) and a
+<code>HEALTHCHECK</code> on <code>/health</code>; the UI has its own image. <b>docker-compose</b> starts the full stack with one
+command, <code>docker compose up --build</code>: <code>api</code> :8000, <code>ui</code> :8501, <code>prometheus</code> :9090,
+<code>grafana</code> :3000 (provisioned datasource and dashboard).</p>
+<pre>$ docker compose ps
+NAME                  IMAGE                    STATUS                        PORTS
+smogcast-api          smogcast-api:local       Up About a minute (healthy)   0.0.0.0:8000->8000/tcp
+smogcast-grafana      grafana/grafana:12.1.0   Up 33 minutes                 0.0.0.0:3000->3000/tcp
+smogcast-prometheus   prom/prometheus:v3.5.0   Up 33 minutes                 0.0.0.0:9090->9090/tcp
+smogcast-ui           smogcast-ui:local        Up About a minute (healthy)   0.0.0.0:8501->8501/tcp</pre>
+<p><b>GitHub Actions</b> (<code>.github/workflows/ci.yml</code>), on every push and pull request:</p>
+<ul>
+  <li><b>lint</b> (ruff) → <b>test</b> (pytest, 32 tests: API contract and validation, feature transform, PSI, live-data
+    fallback; a stub model keeps CI fast).</li>
+  <li><b>build-push</b> (main only): <code>dvc pull</code> the trained model from DagsHub, build both images, push to GHCR
+    tagged <code>sha-&lt;commit&gt;</code>, then smoke-test the container (<code>/health</code> + a real <code>/predict</code>).</li>
+  <li><b>deploy</b>: call Render deploy hooks with <code>imgURL=…:sha-&lt;commit&gt;</code>, so the cloud runs exactly the
+    image that passed the tests; then wait until the live <code>/health</code> reports that version. Rollback = redeploy an
+    older tag.</li>
+</ul>
+<p>Secrets (DagsHub token, Render deploy hooks) live in a GitHub <i>environment</i>, never in the repository.</p>
+<figure>
+  <img src="../screenshots/ci_actions_green.jpg" alt="GitHub Actions run" style="width:62%">
+  <figcaption>Figure 4 — A passing CI/CD run: lint → test → build-push → deploy (environment URL = live API).</figcaption>
+</figure>
+
+<h2>5. Cloud deployment (free tier)</h2>
+<p>We first targeted Hugging Face Spaces, but Docker Spaces have become a paid feature (the API returned
+<i>402 Payment Required</i>). We moved to <b>Render's free web services</b>, which run a prebuilt image from GHCR, so the
+build-once/deploy-the-tested-image flow stayed the same.</p>
+<div class="note"><b>Live data on a shared IP.</b> Open-Meteo's free API limits requests per IP, and Render's free instances
+share outgoing IPs, so <code>/predict/live</code> often received <i>HTTP 429 – daily limit exceeded</i> even though we made
+almost no calls. Fix: an hourly workflow (<code>live-snapshot.yml</code>) builds the same 168 h window on a GitHub runner and
+publishes it to an orphan <code>live-data</code> branch. The API tries Open-Meteo first and falls back to that snapshot only if
+it is less than 6 h old; the response field <code>data_source</code> and the metric
+<code>smogcast_live_data_source_total</code> show which source served each request. Manual <code>/predict</code> needs no
+external data; the dashboard also ships a real 2–8 Dec 2024 window cut from the DVC dataset as a sample.</div>
+
+<h2>6. Monitoring</h2>
+<p>The API exposes Prometheus metrics: request rate, latency histograms and status codes per endpoint (instrumentator),
+plus model metrics — forecasts served, failures by reason, inference time, forecast AQI at 1/24/48 h, the distribution of
+predicted AQI, per-channel input PSI, a drift flag and model-loaded. Prometheus scrapes <b>both the local container and the
+Render deployment</b> (every 5 s locally, 30 s for the cloud); alert rules cover API down, 5xx rate &gt; 5 %, p95 latency &gt; 2 s, input drift and model not
+loaded. Grafana's provisioned dashboard has a <i>Deployment</i> selector (local / cloud).</p>
+<figure>
+  <img src="../screenshots/grafana_service.jpg" alt="Grafana service health" style="width:84%">
+  <figcaption>Figure 5 — Grafana, service health during a load test (70 valid forecasts + invalid requests rejected with 422).</figcaption>
+</figure>
+<figure>
+  <img src="../screenshots/grafana_model_drift.jpg" alt="Grafana model health and drift" style="width:72%">
+  <figcaption>Figure 6 — Model health: forecast AQI by horizon, PSI per input channel (vs same month of training data), predicted-AQI distribution.</figcaption>
+</figure>
+<figure>
+  <img src="../screenshots/prometheus_targets.jpg" alt="Prometheus targets" style="width:72%">
+  <figcaption>Figure 7 — Prometheus targets: the local API and the Render deployment are both UP.</figcaption>
+</figure>
+
+<h2>7. Drift detection and retraining</h2>
+<ul>
+  <li><b>Online (every request):</b> Population Stability Index of each input channel against decile bins from the
+    training data <i>for the same calendar month</i> (DVC stage <code>reference_stats</code>). Month-matching matters: against a
+    year-wide reference every winter window looked like drift because of the smog season. PSI &gt; 0.25 → drift.</li>
+  <li><b>Offline (weekly, <code>drift-retrain.yml</code>):</b> an Evidently <code>DataDriftPreset</code> report compares recent
+    inputs (live data or the API's input logs) with same-month training data. If ≥ 50 % of channels drift, it fires a
+    <code>repository_dispatch</code> (<code>retrain</code>).</li>
+  <li><b>Retraining job:</b> roll the data window forward (<code>roll_params</code>), <code>dvc repro</code> (re-ingest, validate,
+    train, evaluate, register a new MLflow version), <code>dvc push</code>, commit the new <code>dvc.lock</code>, and re-run CI/CD,
+    which rebuilds and redeploys the image with the new model.</li>
+</ul>
+<p><b>Finding:</b> drift is real, not an artefact — winter 2026 inputs are warmer, calmer and differ in humidity and pressure from
+Dec 2023 (Evidently drift share 0.75; Figure 6 shows PSI &gt; 1 on several channels). We checked that Open-Meteo's live and
+archive APIs return identical values for the same hours, so this is a change in the weather, not train/serve skew. This is
+exactly the case the retraining loop is designed for.</p>
+
+<h2>8. Limitations and next steps</h2>
+<ul>
+  <li>PatchTST does not yet clearly beat simple baselines; next: longer history, more exogenous inputs (weather forecasts,
+    fire counts), and probabilistic outputs.</li>
+  <li>Free hosting: cold starts after idle, 512 MB RAM / 0.1 CPU, and the shared-IP rate limit handled by the snapshot fallback.</li>
+  <li>The model is baked into the image for reproducible, offline-capable deploys; switching to registry loading is one
+    environment variable.</li>
+</ul>
+<p style="font-size:8.6pt;color:#555"><b>Reproduce:</b> <code>git clone … &amp;&amp; dvc pull &amp;&amp; docker compose up --build</code>
+→ UI <code>localhost:8501</code>, API <code>localhost:8000/docs</code>, Grafana <code>localhost:3000</code>, Prometheus
+<code>localhost:9090</code>; load test: <code>python scripts/load_test.py --url http://localhost:8000 --n 60</code>.</p>
+
+</body>
+</html>

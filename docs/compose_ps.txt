@@ -1,0 +1,5 @@
+NAME                  IMAGE                    STATUS                        PORTS
+smogcast-api          smogcast-api:local       Up About a minute (healthy)   0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp
+smogcast-grafana      grafana/grafana:12.1.0   Up 33 minutes                 0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp
+smogcast-prometheus   prom/prometheus:v3.5.0   Up 33 minutes                 0.0.0.0:9090->9090/tcp, [::]:9090->9090/tcp
+smogcast-ui           smogcast-ui:local        Up About a minute (healthy)   0.0.0.0:8501->8501/tcp, [::]:8501->8501/tcp

@@ -10,10 +10,10 @@ cells: list[str] = []
 _id = iter(range(2, 10_000))
 
 LANES = {  # name: (y, height, fill, stroke)
-    "1 · Data & training pipeline (DVC + MLflow on DagsHub)": (20, 230, "#dae8fc", "#6c8ebf"),
-    "2 · CI/CD (GitHub Actions)": (270, 170, "#d5e8d4", "#82b366"),
-    "3 · Serving (Render free tier · same images in docker-compose locally)": (460, 200, "#fff2cc", "#d6b656"),
-    "4 · Monitoring, drift & retraining": (680, 200, "#f8cecc", "#b85450"),
+    "1 · Data & training (DVC)": (20, 230, "#dae8fc", "#6c8ebf"),
+    "2 · CI/CD (Actions)": (270, 170, "#d5e8d4", "#82b366"),
+    "3 · Serving (Render)": (460, 200, "#fff2cc", "#d6b656"),
+    "4 · Monitoring & retrain": (680, 200, "#f8cecc", "#b85450"),
 }
 W = 1640
 
@@ -25,7 +25,7 @@ def _v(label: str) -> str:
 
 def lane(title, y, h, fill, stroke):
     cells.append(f'<mxCell id="{next(_id)}" value="{escape(title)}" style="swimlane;horizontal=0;startSize=34;'
-                 f'fillColor={fill};strokeColor={stroke};fontStyle=1;fontSize=13;rounded=1;arcSize=3;'
+                 f'fillColor={fill};strokeColor={stroke};fontStyle=1;fontSize=12;rounded=1;arcSize=3;'
                  f'swimlaneFillColor=#ffffff;" vertex="1" parent="1"><mxGeometry x="20" y="{y}" width="{W}" '
                  f'height="{h}" as="geometry"/></mxCell>')
 
@@ -79,7 +79,7 @@ edge(trn, evl, exit_=(0.5, 1), entry=(0.5, 0))
 edge(evl, ref)
 edge(trn, dag, "dvc push", dashed=True, exit_=(1, 0.3), entry=(0, 0.3))
 edge(trn, mlf, "params, metrics,\nmodel version", dashed=True, exit_=(1, 0.1), entry=(0, 0.5),
-     pts=[(1045, 61), (1045, 20 + 12), (1260, 32), (1260, 85)])
+     pts=[(1045, 61), (1045, 36), (1260, 36), (1260, 85)])
 
 # ---- lane 2: CI/CD ------------------------------------------------------------------------------------
 gh = box("GitHub repo\npush / PR to main", 75, 320, 150, 60, "#f5f5f5", "#666666")
@@ -126,10 +126,8 @@ rt = box("retrain job\nroll_params → dvc repro →\ndvc push → commit dvc.lo
 edge(api, prom, "/metrics (latency, errors,\nPSI, forecast AQI)", exit_=(0.25, 1), entry=(0.75, 0))
 edge(prom, graf)
 edge(evi, rt, "drift share ≥ 0.5\n→ repository_dispatch")
-edge(rt, repo, "new data window,\nnew model version", dashed=True, color="#b85450", exit_=(1, 0.5), entry=(1, 0.5),
-     pts=[(1610, 760), (1610, 177)])
-edge(rt, gh, "workflow_dispatch ci.yml", dashed=True, color="#b85450", exit_=(0.5, 1), entry=(0, 0.5),
-     pts=[(1115, 860), (40, 860), (40, 350)])
+edge(rt, repo, "commit new dvc.lock\n+ workflow_dispatch ci.yml", dashed=True, color="#b85450", exit_=(1, 0.5),
+     entry=(1, 0.5), pts=[(1610, 760), (1610, 177)])
 
 legend = box("Solid = request / pipeline step · dashed = artifact or trigger.\nSame Docker images run "
              "locally (docker compose up) and on Render.", 1290, 690, 330, 50, "#ffffff", "#999999",

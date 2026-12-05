@@ -6,10 +6,10 @@ Milestone 1 is a fully reproducible core ML pipeline: ingestion → validation �
 - **GitHub:** https://github.com/RizwanArshad845/MLOPS-PROJECT
 - **DagsHub (DVC remote):** https://dagshub.com/RizwanArshad845/ML_PRO
 - **MLflow tracking server:** https://dagshub.com/RizwanArshad845/ML_PRO.mlflow
-- **Live API (Hugging Face Spaces):** `https://<hf-user>-smogcast-api.hf.space/docs`
-- **Live dashboard:** `https://<hf-user>-smogcast-ui.hf.space`
+- **Live API (Render):** `https://smogcast-api.onrender.com/docs` (free tier: sleeps after 15 min idle, first request takes ~50 s)
+- **Live dashboard:** `https://smogcast-ui.onrender.com`
 
-Phase 2 productionizes the pipeline: FastAPI inference server, Streamlit UI, Docker/docker-compose, GitHub Actions CI/CD to GHCR + Hugging Face Spaces, Prometheus/Grafana monitoring, and Evidently drift detection with an automatic retraining trigger. See [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md) and the architecture diagram in [docs/architecture.png](docs/architecture.png).
+Phase 2 productionizes the pipeline: FastAPI inference server, Streamlit UI, Docker/docker-compose, GitHub Actions CI/CD to GHCR + Render, Prometheus/Grafana monitoring, and Evidently drift detection with an automatic retraining trigger. See [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md) and the architecture diagram in [docs/architecture.png](docs/architecture.png).
 
 ## Pipeline
 
@@ -88,7 +88,7 @@ To experiment, change a value in `params.yaml` (for example `patchtst.epochs: 30
 ├── monitoring/           # prometheus.yml, alert_rules.yml, grafana provisioning + dashboard
 ├── ui/                   # Streamlit app + Dockerfile
 ├── tests/                # pytest suite
-├── scripts/              # deploy_hf.py, load_test.py, build_grafana_dashboard.py
+├── scripts/              # load_test.py, build_grafana_dashboard.py
 ├── Dockerfile, docker-compose.yml
 ├── src/
 │   ├── serving/          # api.py (FastAPI), model_loader.py, live.py (Open-Meteo window)
@@ -159,9 +159,9 @@ The model is loaded from `models/patchtst` (DVC) by default; `MODEL_SOURCE=regis
 
 ### CI/CD (`.github/workflows/ci.yml`)
 
-On every push: **ruff lint → pytest** (API, features, drift; a stub model keeps CI light). On `main`: `dvc pull` the model → **build & push** `ghcr.io/rizwanarshad845/smogcast-api` and `smogcast-ui` (tagged `sha-<commit>`) → smoke-test the API container → **deploy**: each Hugging Face Space gets a one-line `FROM ghcr.io/...:sha-<commit>` Dockerfile, so the cloud runs exactly the image CI tested → wait until the live `/health` reports the new version.
+On every push: **ruff lint → pytest** (API, features, drift; a stub model keeps CI light). On `main`: `dvc pull` the model → **build & push** `ghcr.io/rizwanarshad845/smogcast-api` and `smogcast-ui` (tagged `sha-<commit>`) → smoke-test the API container → **deploy**: Render deploy hooks are called with `imgURL=ghcr.io/...:sha-<commit>`, so the cloud runs exactly the image CI tested (rollback = redeploy an older tag) → wait until the live `/health` reports the new version.
 
-Repository secrets: `DAGSHUB_USERNAME`, `DAGSHUB_TOKEN`, `HF_TOKEN` (write), `HF_USERNAME`, optional `OPENAQ_API_KEY`. The GHCR packages must be public so Hugging Face can pull them.
+Secrets (GitHub environment `MLOPS PORJECT`): `DAGSHUB_USERNAME`, `DAGSHUB_TOKEN`, `RENDER_API_DEPLOY_HOOK`, `RENDER_UI_DEPLOY_HOOK`, optional `OPENAQ_API_KEY`; environment variable `RENDER_API_URL`. The GHCR packages must be public so Render can pull them. (Hugging Face Spaces was the first choice, but Docker Spaces are now a paid feature.)
 
 ### Tests
 

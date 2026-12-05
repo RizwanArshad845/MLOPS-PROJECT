@@ -14,7 +14,7 @@ Phase 2 needs:
 - a 3–4 page PDF report and a zip file
 
 **Decisions made:**
-- Hosting: Hugging Face Spaces (Docker), on the free tier.
+- Hosting: Hugging Face Spaces (Docker), on the free tier. **Changed:** Docker Spaces became paid, so the GHCR images are deployed to Render's free web services instead (deploy hook with `imgURL`).
 - UI: Streamlit.
 - Container registry: GHCR.
 - Inputs: two modes, a manual 168-hour window and a live fetch.

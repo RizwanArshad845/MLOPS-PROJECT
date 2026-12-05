@@ -105,26 +105,30 @@ jobs:
     runs-on: ubuntu-latest
     needs: build-push
     environment:
-      name: MLOPS PORJECT             # HF_* secrets live in this environment
-      url: ${{ steps.deploy.outputs.api_url }}/docs
+      name: MLOPS PORJECT             # RENDER_* secrets live in this environment
+      url: ${{ vars.RENDER_API_URL }}/docs
+    env:
+      API_HOOK: ${{ secrets.RENDER_API_DEPLOY_HOOK }}
+      UI_HOOK: ${{ secrets.RENDER_UI_DEPLOY_HOOK }}
+      API_URL: ${{ vars.RENDER_API_URL }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "${{ env.PYTHON_VERSION }}"}
-      - run: pip install "huggingface_hub>=0.25"
-      - id: deploy
-        name: Point the Hugging Face Spaces at the new GHCR images
-        env:
-          GHCR_OWNER: ${{ github.repository_owner }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          HF_USERNAME: ${{ secrets.HF_USERNAME }}
-        run: python scripts/deploy_hf.py
-      - name: Wait for the Space to rebuild and pass /health
+      - name: Point the Render services at the image that just passed CI
+        run: |
+          if [ -z "$API_HOOK" ] || [ -z "$UI_HOOK" ]; then
+            echo "::warning::RENDER_API_DEPLOY_HOOK / RENDER_UI_DEPLOY_HOOK not set - skipping deploy"; exit 0
+          fi
+          owner=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          tag="sha-${GITHUB_SHA::7}"
+          # Render deploy hooks accept imgURL for image-backed services: deploy exactly this tag
+          curl -sSf -X POST "$API_HOOK&imgURL=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" ghcr.io/$owner/smogcast-api:$tag)"; echo
+          curl -sSf -X POST "$UI_HOOK&imgURL=$(python3 -c "import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" ghcr.io/$owner/smogcast-ui:$tag)"; echo
+      - name: Wait for the new version to pass /health
+        if: env.API_URL != '' && env.API_HOOK != ''
         run: |
           for i in $(seq 1 40); do
-            v=$(curl -sf "${{ steps.deploy.outputs.api_url }}/health" | python3 -c "import sys,json; print(json.load(sys.stdin)['model_version'])" || true)
+            v=$(curl -sf "$API_URL/health" | python3 -c "import sys,json; print(json.load(sys.stdin)['model_version'])" || true)
             echo "attempt $i: model_version=$v"
             [ "$v" = "sha-${GITHUB_SHA::7}" ] && exit 0
             sleep 30
           done
-          echo "Space did not come up with the new version in time" && exit 1
+          echo "Render did not come up with the new version in time" && exit 1

@@ -17,7 +17,7 @@ RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
 COPY requirements-serve.txt .
 RUN pip install -r requirements-serve.txt
 
-# uid 1000 is also what Hugging Face Spaces runs containers as
+# uid 1000 is a non-root uid (Render, Kubernetes and most PaaS accept it)
 RUN useradd --create-home --uid 1000 app
 COPY params.yaml ./
 COPY src/ src/

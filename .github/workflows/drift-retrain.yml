@@ -19,6 +19,7 @@ permissions:
 jobs:
   drift-check:
     runs-on: ubuntu-latest
+    environment: MLOPS PORJECT
     outputs:
       drift: ${{ steps.drift.outputs.drift_detected }}
     steps:
@@ -48,6 +49,7 @@ jobs:
       needs.drift-check.outputs.drift == 'true' || github.event_name == 'repository_dispatch' ||
       (github.event_name == 'workflow_dispatch' && inputs.force_retrain)
     runs-on: ubuntu-latest
+    environment: MLOPS PORJECT
     timeout-minutes: 120
     env:
       MLFLOW_TRACKING_URI: https://dagshub.com/RizwanArshad845/ML_PRO.mlflow

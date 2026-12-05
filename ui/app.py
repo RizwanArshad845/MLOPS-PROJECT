@@ -24,12 +24,19 @@ st.caption("PatchTST transformer · trained with DVC + MLflow on DagsHub · serv
 
 
 @st.cache_data(ttl=30)
+def _health_ok():
+    r = requests.get(f"{API_URL}/health", timeout=60)
+    r.raise_for_status()
+    return r.json()  # raises on Render's HTML "waking up" page -> not cached
+
+
 def health():
     try:
-        r = requests.get(f"{API_URL}/health", timeout=30)
-        return r.status_code, r.json()
-    except requests.RequestException as e:
-        return None, {"error": str(e)}
+        return 200, _health_ok()
+    except requests.HTTPError as e:
+        return e.response.status_code, {"error": e.response.text[:200]}
+    except (requests.RequestException, ValueError):
+        return None, {"error": "API is starting up (free cloud instances sleep when idle) - refresh in about a minute"}
 
 
 def chart(res: dict) -> go.Figure:
@@ -72,7 +79,7 @@ with st.sidebar:
     if code == 200:
         st.success(f"API healthy · model {h['model_source']} v{h['model_version']}")
     else:
-        st.error(f"API unavailable ({code}): {h}")
+        st.warning(h["error"] if code is None else f"API unavailable ({code}): {h['error']}")
     st.code(API_URL, language=None)
     st.markdown(f"[Swagger docs]({API_URL}/docs) · [metrics]({API_URL}/metrics) · [drift]({API_URL}/drift)")
 

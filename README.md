@@ -84,14 +84,14 @@ To experiment, change a value in `params.yaml` (for example `patchtst.epochs: 30
 ├── data/                 # DVC-managed (git-ignored): raw/ and processed/
 ├── models/               # DVC-managed trained models
 ├── reports/              # validation.json, metrics/*.json, metrics.json, comparison.csv
-├── .github/workflows/    # ci.yml (lint/test/build/push/deploy), drift-retrain.yml
+├── .github/workflows/    # ci.yml (lint/test/build/push/deploy), drift-retrain.yml, live-snapshot.yml
 ├── monitoring/           # prometheus.yml, alert_rules.yml, grafana provisioning + dashboard
 ├── ui/                   # Streamlit app + Dockerfile
 ├── tests/                # pytest suite
 ├── scripts/              # load_test.py, build_grafana_dashboard.py
 ├── Dockerfile, docker-compose.yml
 ├── src/
-│   ├── serving/          # api.py (FastAPI), model_loader.py, live.py (Open-Meteo window)
+│   ├── serving/          # api.py (FastAPI), model_loader.py, live.py (Open-Meteo window + snapshot fallback), publish_snapshot.py
 │   ├── monitoring/       # drift.py (PSI), drift_report.py (Evidently + retrain trigger), roll_params.py
 │   ├── ingest/           # aqi.py (OpenAQ + Open-Meteo AQ), weather.py, http.py (retrying client)
 │   ├── validate/         # validate.py (pandera checks)
@@ -137,7 +137,7 @@ docker compose up --build -d
 |---|---|
 | `GET /health` | status, model source/version (503 if the model failed to load) |
 | `POST /predict` | body `{"history": [168+ hourly rows of aqi, temperature_2m, relative_humidity_2m, wind_speed_10m, surface_pressure, precipitation, wind_u, wind_v]}` → 48 hourly AQI forecasts with EPA categories |
-| `GET /predict/live` | builds the latest 168-hour window from Open-Meteo (same `series_from_frames` transform as training) and forecasts the next 48 h |
+| `GET /predict/live` | builds the latest 168-hour window from Open-Meteo (same `series_from_frames` transform as training) and forecasts the next 48 h; falls back to the hourly snapshot when Open-Meteo rate-limits (`data_source` in the response says which) |
 | `GET /drift` | PSI per input channel of the last request vs training data for the same month |
 | `GET /metrics` | Prometheus metrics |
 
@@ -155,6 +155,7 @@ The model is loaded from `models/patchtst` (DVC) by default; `MODEL_SOURCE=regis
 - **Data drift (online):** every request's window is scored with PSI against month-matched training data (`reports/reference_stats.json`, DVC stage `reference_stats`) → `smogcast_input_drift_psi`, `smogcast_drift_detected`.
 - **Data drift (batch):** `python -m src.monitoring.drift_report --source live|logs` writes an Evidently report to `reports/drift/`. When ≥50% of the inputs drift it fires a GitHub `repository_dispatch` (`retrain`).
 - **Structured logs:** `logs/predictions.jsonl` (one line per forecast) and `logs/inputs.jsonl`.
+- **Live-data snapshot:** Open-Meteo's free API limits requests per IP, and free cloud hosts (Render) share egress IPs, so `/predict/live` often gets HTTP 429 there. `.github/workflows/live-snapshot.yml` runs hourly, builds the same 168 h window on a GitHub runner (`python -m src.serving.publish_snapshot`) and force-pushes it to the orphan `live-data` branch; the API reads it only when Open-Meteo fails and only if it is < 6 h old.
 - **Retraining:** `.github/workflows/drift-retrain.yml` runs weekly (or on dispatch/manual): Evidently drift check → if drift, roll the data window forward (`src.monitoring.roll_params`), `dvc repro` (re-ingest → validate → train → evaluate → register a new MLflow version), `dvc push`, commit the lock file, re-run CI/CD to redeploy.
 
 ### CI/CD (`.github/workflows/ci.yml`)

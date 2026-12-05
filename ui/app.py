@@ -19,7 +19,7 @@ BANDS = [(0, 50, "Good", "#00e400"), (50, 100, "Moderate", "#ffff00"), (100, 150
          (300, 500, "Hazardous", "#7e0023")]
 
 st.set_page_config(page_title="SmogCast – Lahore AQI", page_icon="🌫️", layout="wide")
-st.title("🌫️ SmogCast — Lahore 48-hour AQI forecast")
+st.title("  SmogCast — Lahore 48-hour AQI forecast")
 st.caption("PatchTST transformer · trained with DVC + MLflow on DagsHub · served by FastAPI")
 
 
@@ -70,7 +70,10 @@ def show(res: dict) -> None:
         st.bar_chart(pd.Series(res["drift_psi"], name="PSI"))
     with st.expander("Raw forecast"):
         st.dataframe(pd.DataFrame(fc), width="stretch", hide_index=True)
-    st.caption(f"model: {res['model_source']} v{res['model_version']} · issued at {res.get('issued_at') or 'n/a'}")
+    src = {"open-meteo": "Open-Meteo (live)", "hourly-snapshot": "hourly GitHub Actions snapshot of Open-Meteo"}
+    data = f" · input data: {src.get(res['data_source'], res['data_source'])}" if res.get("data_source") else ""
+    st.caption(f"model: {res['model_source']} v{res['model_version']} · issued at {res.get('issued_at') or 'n/a'}"
+               f"{data}")
 
 
 with st.sidebar:

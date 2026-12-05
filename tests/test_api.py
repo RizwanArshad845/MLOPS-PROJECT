@@ -66,6 +66,14 @@ def test_live_endpoint_uses_live_window(client, monkeypatch):
     assert len(body["history"]) == 48
 
 
+def test_live_endpoint_reports_data_source(client, monkeypatch):
+    idx = pd.date_range("2026-12-01", periods=168, freq="h", tz="UTC")
+    window = pd.DataFrame([make_row()] * 168, index=idx)[api.CHANNELS]
+    window.attrs["source"] = "hourly-snapshot"
+    monkeypatch.setattr(api.live, "latest_window", lambda p, n: window)
+    assert client.get("/predict/live").json()["data_source"] == "hourly-snapshot"
+
+
 def test_live_endpoint_502_on_upstream_failure(client, monkeypatch):
     def fail(p, n):
         raise RuntimeError("timeout")

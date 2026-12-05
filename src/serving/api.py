@@ -49,6 +49,7 @@ INFERENCE_SECONDS = Histogram("smogcast_inference_seconds", "Model forward-pass 
 DRIFT_PSI = Gauge("smogcast_input_drift_psi", "PSI of the latest input window vs training data", ["channel"])
 DRIFT_DETECTED = Gauge("smogcast_drift_detected", f"1 if any channel PSI > {PSI_THRESHOLD}")
 MODEL_LOADED = Gauge("smogcast_model_loaded", "1 when the forecaster is loaded")
+LIVE_SOURCE = Counter("smogcast_live_data_source_total", "Live windows by data source", ["source"])
 
 STATE: dict = {"model": None, "reference": None, "drift": {}, "started": time.time(), "error": None}
 
@@ -107,6 +108,7 @@ class PredictResponse(BaseModel):
     drift_psi: dict[str, float]
     drift_detected: bool
     history: list[dict] | None = Field(None, description="last 48 observed hours (live mode)")
+    data_source: str | None = Field(None, description="live mode: open-meteo or hourly-snapshot")
 
 
 # ---------------------------------- helpers ----------------------------------
@@ -209,6 +211,8 @@ def predict_live():
         log.warning("live data fetch failed: %s", e)
         raise HTTPException(502, f"live data unavailable: {e}") from e
     resp = _forecast(window, "live")
+    resp.data_source = window.attrs.get("source", "open-meteo")
+    LIVE_SOURCE.labels(resp.data_source).inc()
     hist = window["aqi"].iloc[-48:]
     resp.history = [{"timestamp": t.isoformat(), "aqi": float(v)} for t, v in hist.items()]
     return resp

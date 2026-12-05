@@ -2,7 +2,7 @@ name: CI/CD
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!live-data"]   # live-data = hourly snapshot branch (bot pushes)
   pull_request:
   workflow_dispatch:        # also fired by retrain.yml after a new model is trained
 

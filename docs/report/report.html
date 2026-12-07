@@ -139,7 +139,7 @@ build-once/deploy-the-tested-image flow stayed the same.</p>
 share outgoing IPs, so <code>/predict/live</code> often received <i>HTTP 429 – daily limit exceeded</i> even though we made
 almost no calls. Fix: an hourly workflow (<code>live-snapshot.yml</code>) builds the same 168 h window on a GitHub runner and
 publishes it to an orphan <code>live-data</code> branch. The API tries Open-Meteo first and falls back to that snapshot only if
-it is less than 6 h old; the response field <code>data_source</code> and the metric
+it is less than 24 h old; the response field <code>data_source</code> and the metric
 <code>smogcast_live_data_source_total</code> show which source served each request. Manual <code>/predict</code> needs no
 external data; the dashboard also ships a real 2–8 Dec 2024 window cut from the DVC dataset as a sample.</div>
 

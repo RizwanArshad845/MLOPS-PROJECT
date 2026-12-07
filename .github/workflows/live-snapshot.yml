@@ -4,7 +4,7 @@ name: Live data snapshot
 # `live-data` branch. /predict/live falls back to it when Open-Meteo rate-limits the cloud host's shared IP.
 on:
   schedule:
-    - cron: "17 * * * *"      # Open-Meteo updates hourly; :17 avoids the top-of-hour cron rush
+    - cron: "17 * * * *"      # best effort: GitHub delays/skips scheduled runs under load (~8 h gaps seen)
   workflow_dispatch:
 
 permissions:

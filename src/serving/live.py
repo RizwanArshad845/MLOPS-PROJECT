@@ -27,7 +27,7 @@ from src.utils.common import get_logger
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 SNAPSHOT_URL = os.getenv("LIVE_SNAPSHOT_URL",
                          "https://raw.githubusercontent.com/RizwanArshad845/MLOPS-PROJECT/live-data/window.csv")
-SNAPSHOT_MAX_AGE = pd.Timedelta(hours=6)  # hourly job + slack for a missed run; older = not "live"
+SNAPSHOT_MAX_AGE = pd.Timedelta(hours=24)  # GitHub delays/skips hourly crons (seen: ~8 h gaps); older = not "live"
 CACHE_TTL_S = 600  # upstream data is hourly; don't hit Open-Meteo on every request
 LIVE_TIMEOUT_S = 15  # an API request must fail fast (502), not sit in the ingest retry/backoff loop
 _cache: dict = {}

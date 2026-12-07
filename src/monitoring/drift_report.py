@@ -2,7 +2,7 @@
 
 Compares recent production inputs with the training data for the same calendar months and writes
 an HTML report. When the share of drifted input channels reaches DRIFT_SHARE_THRESHOLD it fires a
-GitHub `repository_dispatch` (event_type=retrain), which starts .github/workflows/retrain.yml.
+GitHub `repository_dispatch` (event_type=retrain), which starts .github/workflows/drift-retrain.yml.
 
     python -m src.monitoring.drift_report --source live  --days 30   # Open-Meteo, what /predict/live sees
     python -m src.monitoring.drift_report --source logs              # logs/inputs.jsonl written by the API

@@ -83,6 +83,6 @@ jobs:
           git add params.yaml dvc.lock reports/
           git commit -m "Retrain: roll data window, new PatchTST version [drift-retrain]" || exit 0
           git push
-      - name: Redeploy (CI/CD builds the new model into the image and updates the Space)
+      - name: Redeploy (CI/CD builds the new model into the image and deploys it to Render)
         env: {GH_TOKEN: "${{ github.token }}"}
         run: gh workflow run ci.yml --ref main

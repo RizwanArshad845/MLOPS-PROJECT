@@ -9,6 +9,7 @@ import os
 import time
 
 import pandas as pd
+import requests
 
 from src.ingest.http import get_json, session
 from src.utils.common import RAW, REPORTS, get_logger, load_params, write_json
@@ -64,10 +65,14 @@ def _openaq_sensor_hours(s, sensor_id: int, start: str, end: str) -> pd.Series:
     for lo, hi in zip(bounds[:-1], bounds[1:]):
         if lo >= hi:
             continue
-        js = get_json(s, f"{OPENAQ}/sensors/{sensor_id}/hours", {
-            "datetime_from": lo.strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "datetime_to": hi.strftime("%Y-%m-%dT%H:%M:%SZ"), "limit": 1000,
-        })
+        try:
+            js = get_json(s, f"{OPENAQ}/sensors/{sensor_id}/hours", {
+                "datetime_from": lo.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "datetime_to": hi.strftime("%Y-%m-%dT%H:%M:%SZ"), "limit": 1000,
+            })
+        except requests.RequestException as e:  # OpenAQ is supplementary: Open-Meteo fills the gap
+            log.warning("  sensor %s %s..%s skipped: %s", sensor_id, lo.date(), hi.date(), str(e)[:120])
+            continue
         rows += [(r["period"]["datetimeFrom"]["utc"], r["value"]) for r in js.get("results", [])]
         time.sleep(1.1)  # stay under the 60 req/min free-tier limit
     if not rows:

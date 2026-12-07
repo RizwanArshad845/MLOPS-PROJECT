@@ -18,14 +18,16 @@ live Render API, so cloud monitoring is shown from the laptop.
    docker compose up -d
    docker compose ps          # 4 containers running; api + ui "healthy"
    ```
-3. Wake Render a minute early (free instances sleep after 15 min idle):
+3. Refresh the live-data fallback: GitHub → Actions → "Live data snapshot" → **Run workflow** (GitHub's
+   hourly schedule is best-effort and can lag ~8 h).
+4. Wake Render a minute early (free instances sleep after 15 min idle):
    - https://smogcast-api-latest-1.onrender.com/health
    - https://smogcast-ui-latest.onrender.com
-4. Generate traffic so the graphs move:
+5. Generate traffic so the graphs move:
    ```bash
    python scripts/load_test.py --url http://localhost:8000 --n 60
    ```
-5. Show:
+6. Show:
 
    | URL | What to point at |
    |---|---|

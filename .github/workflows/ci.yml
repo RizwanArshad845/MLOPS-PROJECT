@@ -4,7 +4,7 @@ on:
   push:
     branches: ["**", "!live-data"]   # live-data = hourly snapshot branch (bot pushes)
   pull_request:
-  workflow_dispatch:        # also fired by retrain.yml after a new model is trained
+  workflow_dispatch:        # also fired by drift-retrain.yml after a new model is trained
 
 concurrency:
   group: ci-${{ github.ref }}

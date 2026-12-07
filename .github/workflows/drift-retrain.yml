@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11", cache: pip}
       - name: Install
-        run: pip install --requirement requirements-dev.txt "dvc>=3.50" "evidently>=0.7"
+        run: pip install --requirement requirements-dev.txt "dvc>=3.50" "evidently>=0.7,<0.8"
       - name: Pull reference data
         env:
           DAGSHUB_USERNAME: ${{ secrets.DAGSHUB_USERNAME }}
